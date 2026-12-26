@@ -1,5 +1,6 @@
 #pragma once
 
+#include "actor_keep_list.h"
 #include "target_distance.h"
 
 #include <array>
@@ -63,6 +64,7 @@ private:
     TargetDistanceService*                           targets_ = nullptr;
     std::mutex                                       mutex_;
     std::unordered_map<std::uint32_t, std::uint64_t> mobs_;
+    ActorKeepList                                    keepList_;
     std::optional<Cast>                              cast_;
     std::optional<Deadline>                          deadline_;
     std::uint64_t                                    relationshipSequence_ = 0;

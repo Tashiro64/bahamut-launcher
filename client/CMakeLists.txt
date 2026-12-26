@@ -188,6 +188,7 @@ add_library(bahamut SHARED
     api/native_plugin_api.h
     api/runtime_api.h
     ${BAHAMUT_RUNTIME_DEF}
+    src/actor_keep_list.h
     src/actor_name.cpp
     src/actor_name.h
     src/autologin.cpp

@@ -236,10 +236,14 @@ void TargetlinesService::Observe(const packet_observer::GameMessage& message, Cl
     std::lock_guard lock(mutex_);
     if (message.opcode == 0x0007u)
     {
-        ClearRelationships();
+        keepList_.Apply(mobs_);
+        keepList_.Clear();
+        cast_.reset();
+        deadline_.reset();
         actorId_ = 0u;
         return;
     }
+    keepList_.Observe(message);
     if (message.opcode == 0x0005u)
     {
         if (message.payload.size() == 16u)

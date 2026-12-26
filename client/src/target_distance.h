@@ -1,5 +1,6 @@
 #pragma once
 
+#include "actor_keep_list.h"
 #include "packet_observer.h"
 #include "player_state.h"
 #include "world_projection.h"
@@ -69,6 +70,7 @@ private:
 
     void SyncPlayer(const PlayerStateSnapshot& player);
     void ClearActive();
+    void StoreHealth(std::unordered_map<std::uint32_t, Health>& health, std::uint32_t actorId, const Health& value);
     void StoreBattle(std::uint32_t actorId, bool enabled);
     void StorePosition(std::unordered_map<std::uint32_t, Position>& positions,
                        std::uint32_t                                actorId,
@@ -80,6 +82,8 @@ private:
     std::unordered_map<std::uint32_t, Position> positions_;
     std::unordered_map<std::uint32_t, Position> pendingPositions_;
     std::unordered_map<std::uint32_t, Health>   health_;
+    std::unordered_map<std::uint32_t, Health>   pendingHealth_;
+    ActorKeepList                               keepList_;
     // Spawn init sends the battle property once, before the zone-in keep-list
     // 0x0007, and seamless SetMap crossings keep nearby actors, so only that
     // actor's AddActor or RemoveActor and Clear reset it.

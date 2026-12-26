@@ -1,5 +1,7 @@
 #pragma once
 
+#include "actor_keep_list.h"
+
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -28,13 +30,10 @@ public:
     void                      Clear();
 
 private:
-    void SyncPlayer(std::uint32_t actorId, std::uint32_t zoneId);
-
     PlayerStateService*                            playerState_ = nullptr;
     std::mutex                                     mutex_;
     std::unordered_map<std::uint32_t, std::string> names_;
-    std::uint32_t                                  localActorId_ = 0;
-    std::uint32_t                                  zoneId_       = 0;
+    ActorKeepList                                  keepList_;
 };
 
 } // namespace bahamut_client

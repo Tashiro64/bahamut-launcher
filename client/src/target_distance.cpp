@@ -200,8 +200,10 @@ void TargetDistanceService::SyncPlayer(const PlayerStateSnapshot& player)
     if (usePendingPositions)
     {
         positions_.swap(pendingPositions_);
+        health_.swap(pendingHealth_);
     }
     pendingPositions_.clear();
+    pendingHealth_.clear();
     pendingZoneId_           = 0;
     pendingPositionsAllowed_ = false;
     hasSynchronizedPlayer_   = true;
@@ -248,6 +250,18 @@ void TargetDistanceService::StorePosition(
     positions[actorId] = position;
 }
 
+void TargetDistanceService::StoreHealth(
+    std::unordered_map<std::uint32_t, Health>& health,
+    std::uint32_t                              actorId,
+    const Health&                              value)
+{
+    if (health.size() >= kMaximumTrackedActors && !health.contains(actorId))
+    {
+        health.clear();
+    }
+    health[actorId] = value;
+}
+
 void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
 {
     if (message.direction != packet_observer::Direction::Incoming || playerState_ == nullptr)
@@ -258,8 +272,21 @@ void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
     if (message.opcode == kDeleteAllActors)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        ClearActive();
-        pendingPositions_.clear();
+        keepList_.Apply(positions_);
+        keepList_.Apply(pendingPositions_);
+        keepList_.Apply(health_);
+        keepList_.Apply(pendingHealth_);
+        if (!keepList_.Contains(targetActorId_))
+        {
+            targetActorId_ = 0;
+        }
+        keepList_.Clear();
+        return;
+    }
+    if (message.opcode >= 0x0006u && message.opcode <= 0x000Bu)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        keepList_.Observe(message);
         return;
     }
 
@@ -277,6 +304,7 @@ void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
         {
             ClearActive();
             pendingPositions_.clear();
+            pendingHealth_.clear();
             pendingZoneId_           = nextZoneId;
             pendingPositionsAllowed_ = true;
         }
@@ -297,6 +325,7 @@ void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
         {
             ClearActive();
             pendingPositions_.clear();
+            pendingHealth_.clear();
             pendingZoneId_           = 0;
             pendingPositionsAllowed_ = false;
         }
@@ -304,6 +333,7 @@ void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
         {
             positions_.erase(message.sourceId);
             pendingPositions_.erase(message.sourceId);
+            pendingHealth_.erase(message.sourceId);
             health_.erase(message.sourceId);
             if (targetActorId_ == message.sourceId)
             {
@@ -321,6 +351,7 @@ void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
         if (hasSynchronizedPlayer_ && !pendingPositionsAllowed_)
         {
             pendingPositions_.clear();
+            pendingHealth_.clear();
             pendingZoneId_ = 0;
         }
         std::uint32_t actorId = 0;
@@ -331,9 +362,14 @@ void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
         }
         if (message.opcode == kActorProperty && IsActorId(message.sourceId))
         {
-            if (const auto update = ReadActorProperties(message.payload); update && update->battle)
+            const auto update = ReadActorProperties(message.payload);
+            if (update && update->battle)
             {
                 StoreBattle(message.sourceId, *update->battle);
+            }
+            if (update && update->health && pendingPositionsAllowed_)
+            {
+                StoreHealth(pendingHealth_, message.sourceId, { update->health->first, update->health->second });
             }
         }
         return;
@@ -368,11 +404,7 @@ void TargetDistanceService::Observe(const packet_observer::GameMessage& message)
         {
             return;
         }
-        if (health_.size() >= kMaximumTrackedActors && !health_.contains(message.sourceId))
-        {
-            health_.clear();
-        }
-        health_[message.sourceId] = { update->health->first, update->health->second };
+        StoreHealth(health_, message.sourceId, { update->health->first, update->health->second });
         return;
     }
 
@@ -395,6 +427,7 @@ std::optional<TargetDistanceSnapshot> TargetDistanceService::Snapshot()
         if (hasSynchronizedPlayer_ && !pendingPositionsAllowed_)
         {
             pendingPositions_.clear();
+            pendingHealth_.clear();
             pendingZoneId_ = 0;
         }
         return std::nullopt;
@@ -453,6 +486,7 @@ std::optional<TargetPositionSnapshot> TargetDistanceService::PositionSnapshot(
         if (hasSynchronizedPlayer_ && !pendingPositionsAllowed_)
         {
             pendingPositions_.clear();
+            pendingHealth_.clear();
             pendingZoneId_ = 0;
         }
         return std::nullopt;
@@ -488,6 +522,7 @@ void TargetDistanceService::Clear()
     std::lock_guard<std::mutex> lock(mutex_);
     ClearActive();
     pendingPositions_.clear();
+    pendingHealth_.clear();
     battle_.clear();
     pendingZoneId_           = 0;
     pendingPositionsAllowed_ = !hasSynchronizedPlayer_;

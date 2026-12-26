@@ -17,6 +17,7 @@ namespace
 {
 
 constexpr std::uint16_t kActorNameOpcode   = 0x013Du;
+constexpr std::uint16_t kAddActorOpcode    = 0x00CAu;
 constexpr std::uint16_t kRemoveActorOpcode = 0x00CBu;
 constexpr std::uint16_t kDeleteAllActors   = 0x0007u;
 constexpr std::size_t   kMaximumActorNames = 2048u;
@@ -101,41 +102,24 @@ void ActorNameService::Observe(const packet_observer::GameMessage& message)
         return;
     }
 
+    std::lock_guard lock(mutex_);
+    keepList_.Observe(message);
     if (message.opcode == kDeleteAllActors)
     {
-        Clear();
+        keepList_.Apply(names_);
+        keepList_.Clear();
         return;
     }
 
-    if (message.opcode != kActorNameOpcode && message.opcode != kRemoveActorOpcode)
+    if (message.opcode == kAddActorOpcode || message.opcode == kRemoveActorOpcode)
     {
+        names_.erase(message.sourceId);
         return;
     }
 
-    if (message.opcode == kRemoveActorOpcode)
+    // Spawn sends the name once, often before the player state of a new zone is known.
+    if (message.opcode != kActorNameOpcode || !IsActorId(message.sourceId) || message.payload.size() < 4u)
     {
-        std::lock_guard lock(mutex_);
-        if (IsActorId(localActorId_) && message.sourceId == localActorId_)
-        {
-            names_.clear();
-            localActorId_ = 0;
-            zoneId_       = 0;
-        }
-        else
-        {
-            names_.erase(message.sourceId);
-        }
-        return;
-    }
-
-    if (!IsActorId(message.sourceId) || message.payload.size() < 4u)
-    {
-        return;
-    }
-    const auto player = playerState_ != nullptr ? playerState_->Snapshot() : std::nullopt;
-    if (!player || !IsActorId(player->actorId) || player->zoneId == 0u)
-    {
-        Clear();
         return;
     }
 
@@ -150,8 +134,6 @@ void ActorNameService::Observe(const packet_observer::GameMessage& message)
         return;
     }
 
-    std::lock_guard lock(mutex_);
-    SyncPlayer(player->actorId, player->zoneId);
     if (names_.size() >= kMaximumActorNames && !names_.contains(message.sourceId))
     {
         names_.erase(names_.begin());
@@ -168,13 +150,11 @@ std::string ActorNameService::NameFor(std::uint32_t actorId)
     const auto player = playerState_ != nullptr ? playerState_->Snapshot() : std::nullopt;
     if (!player || !IsActorId(player->actorId) || player->zoneId == 0u)
     {
-        Clear();
         return {};
     }
 
     std::lock_guard lock(mutex_);
-    SyncPlayer(player->actorId, player->zoneId);
-    const auto found = names_.find(actorId);
+    const auto      found = names_.find(actorId);
     return found != names_.end() ? found->second : std::string{};
 }
 
@@ -182,18 +162,6 @@ void ActorNameService::Clear()
 {
     std::lock_guard lock(mutex_);
     names_.clear();
-    localActorId_ = 0;
-    zoneId_       = 0;
-}
-
-void ActorNameService::SyncPlayer(std::uint32_t actorId, std::uint32_t zoneId)
-{
-    if (actorId != localActorId_ || zoneId != zoneId_)
-    {
-        names_.clear();
-        localActorId_ = actorId;
-        zoneId_       = zoneId;
-    }
 }
 
 } // namespace bahamut_client
