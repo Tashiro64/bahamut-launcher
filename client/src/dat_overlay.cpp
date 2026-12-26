@@ -552,6 +552,21 @@ int DatOverlay::Forward(void* localFile, const DatPathWrapper* path, const char*
 namespace
 {
 
+// The client opens ANSI paths. The short name covers characters outside the code page.
+std::string AnsiPath(const std::filesystem::path& path)
+{
+    try
+    {
+        return path.string();
+    }
+    catch (const std::system_error&)
+    {
+        wchar_t     shortPath[MAX_PATH]{};
+        const DWORD length = GetShortPathNameW(path.c_str(), shortPath, MAX_PATH);
+        return length < MAX_PATH ? std::filesystem::path(shortPath).string() : std::string{};
+    }
+}
+
 int ForwardOpen(const DatResolver& resolver, LocalFileOpen original, void* localFile, const DatPathWrapper* path, const char* mode, int retryCount)
 {
     if (original == nullptr)
@@ -572,7 +587,7 @@ int ForwardOpen(const DatResolver& resolver, LocalFileOpen original, void* local
         }
 
         DatPathWrapper    replacementWrapper{};
-        const std::string replacementText = replacement->string();
+        const std::string replacementText = AnsiPath(*replacement);
         if (replacementText.empty() || replacementText.size() + 1 > std::numeric_limits<std::uint32_t>::max())
         {
             return original(localFile, path, mode, retryCount);
